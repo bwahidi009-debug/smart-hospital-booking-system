@@ -1,0 +1,81 @@
+[
+  {
+    "id": "d1",
+    "name": "Dr. Ahmed Hassan",
+    "specialty": "Cardiology",
+    "speciality": "Cardiology",
+    "experience": "15 years",
+    "fee": 2500,
+    "available": {
+      "2026-02-21": ["10:00","11:00","14:00"],
+      "2026-02-22": ["09:00","13:00"]
+    }
+  },
+  {
+    "id": "d2",
+    "name": "Dr. Fatima Mohamed",
+    "specialty": "Dermatology",
+    "speciality": "Dermatology",
+    "experience": "10 years",
+    "fee": 2000,
+    "available": {
+      "2026-02-21": ["09:30","12:00"],
+      "2026-02-23": ["10:00","15:00"]
+    }
+  },
+  {
+    "id": "d3",
+    "name": "Dr. Muhammad Khan",
+    "specialty": "Neurology",
+    "speciality": "Neurology",
+    "experience": "12 years",
+    "fee": 3000,
+    "available": {
+      "2026-02-22": ["11:00","16:00"],
+      "2026-02-24": ["09:00","10:30"]
+    }
+  },
+  {
+    "id": "d4",
+    "name": "Dr. Aisha Patel",
+    "specialty": "Gynecology",
+    "speciality": "Gynecology",
+    "experience": "9 years",
+    "fee": 2200,
+    "available": {
+      "2026-02-21": ["10:00","11:30"],
+      "2026-02-23": ["14:00","15:30"]
+    }
+  }
+  ,
+  { "id": "d5", "name": "Dr Ali Raza", "specialty": "Cardiology", "experience": "8 years", "education":"MBBS, FCPS", "about":"Heart specialist focusing on hypertension", "rating":4.7 },
+  { "id": "d6", "name": "Dr Sana Malik", "specialty": "Dermatology", "experience": "5 years", "education":"MBBS, MCPS", "about":"Skin allergy expert", "rating":4.6 },
+  { "id": "d7", "name": "Dr Hamza Tariq", "specialty": "Neurology", "experience": "9 years", "education":"MBBS, FCPS", "about":"Brain & nerve disorders", "rating":4.8 },
+  { "id": "d8", "name": "Dr Ayesha Noor", "specialty": "Gynecology", "experience": "6 years", "education":"MBBS, FCPS", "about":"Women health specialist", "rating":4.9 },
+  { "id": "d9", "name": "Dr Omar Siddiq", "specialty": "Orthopedics", "experience": "11 years", "education":"MBBS, FCPS", "about":"Bone and joint surgeon", "rating":4.5 },
+  { "id": "d10", "name": "Dr Hira Khan", "specialty": "Pediatrics", "experience": "7 years", "education":"MBBS, FCPS", "about":"Child healthcare specialist", "rating":4.6 },
+  { "id": "d11", "name": "Dr Noman Sheikh", "specialty": "ENT", "experience": "10 years", "education":"MBBS, FCPS", "about":"Ear, nose and throat surgeon", "rating":4.4 },
+  { "id": "d12", "name": "Dr Laila Shah", "specialty": "Endocrinology", "experience": "8 years", "education":"MBBS, FCPS", "about":"Diabetes and hormonal disorders", "rating":4.6 },
+  { "id": "d13", "name": "Dr Kamran Javed", "specialty": "Gastroenterology", "experience": "12 years", "education":"MBBS, FCPS", "about":"Digestive system specialist", "rating":4.7 },
+  { "id": "d14", "name": "Dr Maryam Ali", "specialty": "Psychiatry", "experience": "9 years", "education":"MBBS, FCPS", "about":"Mental health and counseling", "rating":4.5 },
+  { "id": "d15", "name": "Dr Faisal Qureshi", "specialty": "Urology", "experience": "10 years", "education":"MBBS, FCPS", "about":"Urinary tract specialist", "rating":4.4 },
+  { "id": "d16", "name": "Dr Sara Iqbal", "specialty": "Ophthalmology", "experience": "6 years", "education":"MBBS, MCPS", "about":"Eye surgeon and vision care", "rating":4.6 },
+  { "id": "d17", "name": "Dr Bilal Khan", "specialty": "Pulmonology", "experience": "11 years", "education":"MBBS, FCPS", "about":"Lung and respiratory specialist", "rating":4.5 },
+  { "id": "d18", "name": "Dr Zainab Farooq", "specialty": "Rheumatology", "experience": "7 years", "education":"MBBS, FCPS", "about":"Joint autoimmune disorders", "rating":4.3 },
+  { "id": "d19", "name": "Dr Rashid Ahmed", "specialty": "Oncology", "experience": "14 years", "education":"MBBS, FCPS", "about":"Cancer care and chemotherapy", "rating":4.8 },
+  { "id": "d20", "name": "Dr Nadia Rehman", "specialty": "Nephrology", "experience": "9 years", "education":"MBBS, FCPS", "about":"Kidney specialist", "rating":4.6 },
+  { "id": "d21", "name": "Dr Yousaf Khan", "specialty": "Cardiology", "experience": "13 years", "education":"MBBS, FCPS", "about":"Interventional cardiology", "rating":4.7 },
+  { "id": "d22", "name": "Dr Noor Bano", "specialty": "Dermatology", "experience": "8 years", "education":"MBBS, MCPS", "about":"Cosmetic dermatology", "rating":4.5 },
+  { "id": "d23", "name": "Dr Imran Aziz", "specialty": "Neurology", "experience": "10 years", "education":"MBBS, FCPS", "about":"Stroke and neurorehab", "rating":4.6 },
+  { "id": "d24", "name": "Dr Zoya Khan", "specialty": "Gynecology", "experience": "7 years", "education":"MBBS, FCPS", "about":"High-risk pregnancy care", "rating":4.7 },
+  { "id": "d25", "name": "Dr Faraz Mehmood", "specialty": "Orthopedics", "experience": "12 years", "education":"MBBS, FCPS", "about":"Joint replacement surgery", "rating":4.6 },
+  { "id": "d26", "name": "Dr Rabia Saeed", "specialty": "Pediatrics", "experience": "6 years", "education":"MBBS, MCPS", "about":"Neonatal and child care", "rating":4.5 },
+  { "id": "d27", "name": "Dr Shahid Pervez", "specialty": "ENT", "experience": "11 years", "education":"MBBS, FCPS", "about":"Head and neck conditions", "rating":4.4 },
+  { "id": "d28", "name": "Dr Amina Qadir", "specialty": "Endocrinology", "experience": "9 years", "education":"MBBS, FCPS", "about":"Thyroid and metabolic disorders", "rating":4.6 },
+  { "id": "d29", "name": "Dr Khalid Rauf", "specialty": "Gastroenterology", "experience": "13 years", "education":"MBBS, FCPS", "about":"Liver and digestive diseases", "rating":4.7 },
+  { "id": "d30", "name": "Dr Samina Ilyas", "specialty": "Psychiatry", "experience": "8 years", "education":"MBBS, FCPS", "about":"Child and adolescent mental health", "rating":4.4 },
+  { "id": "d31", "name": "Dr Tariq Mahmood", "specialty": "Urology", "experience": "10 years", "education":"MBBS, FCPS", "about":"Stone disease and endourology", "rating":4.5 },
+  { "id": "d32", "name": "Dr Mehwish Latif", "specialty": "Ophthalmology", "experience": "7 years", "education":"MBBS, MCPS", "about":"Cataract and refractive surgery", "rating":4.6 },
+  { "id": "d33", "name": "Dr Adil Yousaf", "specialty": "Pulmonology", "experience": "9 years", "education":"MBBS, FCPS", "about":"Sleep and respiratory disorders", "rating":4.4 },
+  { "id": "d34", "name": "Dr Maha Riaz", "specialty": "Rheumatology", "experience": "8 years", "education":"MBBS, FCPS", "about":"Autoimmune joint diseases", "rating":4.5 }
+]

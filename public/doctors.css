@@ -1,0 +1,33 @@
+/* Horizontal doctor cards with images and subtle animations */
+body { font-family: Arial, Helvetica, sans-serif; }
+.grid { display: flex; flex-direction: column; gap: 1rem; padding: 1rem; max-width: 1100px; margin: 0 auto; }
+.doctor-card { display: flex; align-items: center; gap: 1rem; background: #fff; border-radius: 10px; padding: 12px; box-shadow: 0 6px 18px rgba(20,20,40,0.06); transition: transform 220ms ease, box-shadow 220ms ease; overflow: hidden; }
+.doctor-card.horizontal { flex-direction: row; }
+.doctor-card:hover { transform: translateY(-6px); box-shadow: 0 12px 30px rgba(20,20,40,0.12); }
+.doc-photo { width: 120px; height: 120px; object-fit: cover; border-radius: 12px; flex: 0 0 120px; display:flex; align-items:center; justify-content:center; }
+.doc-photo.emoji { background: linear-gradient(180deg,#ffffff,#f6f8fb); font-size:48px; }
+.doctor-body { display: flex; flex-direction: column; gap: 6px; }
+.doctor-body h3 { margin: 0; font-size: 1.25rem; }
+.specialty { color: #666; margin: 0; }
+.about { color: #444; margin: 0; font-size: 0.95rem; max-width: 60ch; }
+.meta { color: #333; margin-top: 6px; }
+.actions { margin-top: 8px; display:flex; gap:8px; }
+.btn { padding: 6px 10px; border-radius: 6px; border: 1px solid #bbb; background: #f6f6f8; cursor: pointer; }
+.btn-primary { background: linear-gradient(90deg,#3b82f6,#2563eb); color: white; border: none; }
+.btn-secondary { background: white; color: #111; border: 1px solid #ddd; }
+.pagination { display:flex; gap:10px; justify-content:center; align-items:center; margin-top: 1rem; }
+
+/* subtle fade-in when cards are inserted */
+.fade-in { animation: cardFade 360ms ease both; }
+@keyframes cardFade { from { opacity: 0; transform: translateY(8px); } to { opacity: 1; transform: translateY(0); } }
+
+/* Responsive: stack image above text on small screens */
+@media (max-width: 680px){
+  .doctor-card { flex-direction: column; align-items: flex-start; }
+  .doc-photo { width: 100%; height: 220px; border-radius: 8px; }
+  .doctor-body { width: 100%; }
+}
+
+/* optional: make the container horizontally scrollable for wide lists */
+.doctors-row { display:flex; gap:1rem; overflow-x:auto; padding: 8px; }
+.doctors-row .doctor-card { min-width: 420px; flex: 0 0 auto; }

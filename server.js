@@ -8,6 +8,7 @@ require('dotenv').config();
 const app = express();
 const PORT = process.env.PORT || 3000;
 const DATA_FILE = path.join(__dirname, 'bookings.json');
+const doctorsPath = path.join(__dirname, 'doctors.json');
 
 // Optional Google Generative API key (set in environment)
 const GOOGLE_API_KEY = process.env.GOOGLE_API_KEY || null;
@@ -15,6 +16,13 @@ const GOOGLE_API_KEY = process.env.GOOGLE_API_KEY || null;
 app.use(cors());
 app.use(express.json());
 app.use(express.static(path.join(__dirname, 'public')));
+
+// Serve project-root logo.png (if contributor placed logo at repo root)
+app.get('/logo.png', (req, res) => {
+  const logoPath = path.join(__dirname, 'logo.png');
+  if (fs.existsSync(logoPath)) return res.sendFile(logoPath);
+  res.status(404).end();
+});
 
 // Simple in-memory doctors list
 const doctors = [
@@ -78,10 +86,154 @@ function saveBookings() {
 }
 loadBookings();
 
-// GET doctors
-app.get('/api/doctors', (req, res) => {
-  res.json(doctors);
+// Normalize existing bookings to unified shape so frontend can read consistent fields
+function normalizeBookings() {
+  try {
+    const rawDoctors = fs.readFileSync(doctorsPath, 'utf8') || '[]';
+    const allDoctors = JSON.parse(rawDoctors);
+    const doctorById = Object.fromEntries((allDoctors || []).map(d => [String(d.id), d]));
+
+    let changed = false;
+    bookings = (bookings || []).map(b => {
+      const nb = Object.assign({}, b);
+
+      // patientName
+      if (!nb.patientName) {
+        if (nb.name) nb.patientName = nb.name;
+        else if (nb.user) nb.patientName = nb.user;
+        else nb.patientName = 'Unknown';
+        changed = true;
+      }
+
+      // doctorName
+      if (!nb.doctorName) {
+        if (nb.department) nb.doctorName = nb.department;
+        else if (nb.doctor) nb.doctorName = nb.doctor;
+        else if (nb.doctorId && doctorById[String(nb.doctorId)]) nb.doctorName = doctorById[String(nb.doctorId)].name;
+        else nb.doctorName = 'Not assigned';
+        changed = true;
+      }
+
+      // date/time
+      if (!nb.date && nb.appointmentDate) { nb.date = nb.appointmentDate; changed = true; }
+      if (!nb.time && nb.appointmentTime) { nb.time = nb.appointmentTime; changed = true; }
+
+      // ensure departmentId present if doctorId exists
+      if (!nb.departmentId && nb.doctorId) { nb.departmentId = nb.doctorId; changed = true; }
+
+      return nb;
+    });
+
+    if (changed) saveBookings();
+  } catch (e) {
+    console.error('Failed to normalize bookings:', e);
+  }
+}
+
+normalizeBookings();
+
+// Simple persistent users store
+const USERS_FILE = path.join(__dirname, 'users.json');
+let users = [];
+function loadUsers() {
+  try {
+    if (fs.existsSync(USERS_FILE)) {
+      const raw = fs.readFileSync(USERS_FILE, 'utf8');
+      users = JSON.parse(raw || '[]');
+    } else {
+      users = [];
+    }
+  } catch (e) {
+    console.error('Failed to load users:', e);
+    users = [];
+  }
+}
+function saveUsers() {
+  try {
+    fs.writeFileSync(USERS_FILE, JSON.stringify(users, null, 2));
+  } catch (e) {
+    console.error('Failed to save users:', e);
+  }
+}
+loadUsers();
+
+// Simple auth token map (in-memory)
+const authTokens = new Map(); // token -> userId
+
+// Signup endpoint
+app.post('/api/signup', (req, res) => {
+  const { name, email, password } = req.body || {};
+  if (!email || !password) return res.status(400).json({ error: 'email and password required' });
+  const exists = users.find(u => String(u.email).toLowerCase() === String(email).toLowerCase());
+  if (exists) return res.status(409).json({ error: 'User already exists' });
+  const id = `u_${Date.now().toString(36)}`;
+  const user = { id, name: name || '', email, password };
+  users.push(user);
+  saveUsers();
+  // create token
+  const token = `t_${Date.now().toString(36)}_${Math.random().toString(36).slice(2,8)}`;
+  authTokens.set(token, id);
+  return res.status(201).json({ user: { id: user.id, name: user.name, email: user.email }, token });
 });
+
+// Login endpoint
+app.post('/api/login', (req, res) => {
+  const { email, password } = req.body || {};
+  if (!email || !password) return res.status(400).json({ error: 'email and password required' });
+  const user = users.find(u => String(u.email).toLowerCase() === String(email).toLowerCase() && u.password === password);
+  if (!user) return res.status(401).json({ error: 'Invalid credentials' });
+  const token = `t_${Date.now().toString(36)}_${Math.random().toString(36).slice(2,8)}`;
+  authTokens.set(token, user.id);
+  return res.json({ user: { id: user.id, name: user.name, email: user.email }, token });
+});
+
+// Get current user
+app.get('/api/me', (req, res) => {
+  const auth = req.headers.authorization || '';
+  const parts = auth.split(' ');
+  if (parts.length !== 2 || parts[0].toLowerCase() !== 'bearer') return res.status(401).json({ error: 'Unauthorized' });
+  const token = parts[1];
+  const userId = authTokens.get(token);
+  if (!userId) return res.status(401).json({ error: 'Invalid token' });
+  const user = users.find(u => u.id === userId);
+  if (!user) return res.status(404).json({ error: 'User not found' });
+  return res.json({ id: user.id, name: user.name, email: user.email });
+});
+
+// GET doctors (paginated). Supports query params: page, limit
+app.get('/api/doctors', (req, res) => {
+  try {
+    const page = parseInt(req.query.page) || 1;
+    const limit = parseInt(req.query.limit) || 5;
+    const raw = fs.readFileSync(doctorsPath, 'utf8') || '[]';
+    const all = JSON.parse(raw);
+    const start = (page - 1) * limit;
+    const end = start + limit;
+    return res.json({
+      doctors: all.slice(start, end),
+      total: all.length,
+      page,
+      totalPages: Math.max(1, Math.ceil(all.length / limit))
+    });
+  } catch (e) {
+    console.error('Failed to read doctors.json', e);
+    return res.status(500).json({ doctors: [], total: 0, page: 1, totalPages: 1 });
+  }
+});
+
+// Return all doctors without pagination
+app.get('/api/doctors/all', (req, res) => {
+  try {
+    const raw = fs.readFileSync(doctorsPath, 'utf8') || '[]';
+    const all = JSON.parse(raw);
+    return res.json({ doctors: all, total: all.length });
+  } catch (e) {
+    console.error('Failed to read doctors.json', e);
+    return res.status(500).json({ doctors: [], total: 0 });
+  }
+});
+
+// NOTE: pagination is now handled by GET /api/doctors?page=&limit=
 
 // Recommend doctors (simple filter by speciality or keyword)
 app.post('/api/recommend-doctors', (req, res) => {
@@ -161,11 +313,29 @@ app.get('/api/bookings', (req, res) => {
   res.json(bookings);
 });
 
-// POST bookings
+// POST bookings (create full booking record)
 app.post('/api/bookings', (req, res) => {
   const payload = req.body || {};
+
+  // Validate required fields (support both naming variants)
+  const doctorId = payload.departmentId || payload.doctorId || null;
+  const date = payload.appointmentDate || payload.date || null;
+  const time = payload.appointmentTime || payload.time || null;
+  const name = payload.patientName || payload.name || payload.user || null;
+
+  if (!doctorId || !date || !time || !name) {
+    return res.status(400).json({ error: 'Missing required fields. Required: doctorId (or departmentId), date (or appointmentDate), time (or appointmentTime), and patient name.' });
+  }
+
   const id = `b_${Date.now()}`;
   const booking = Object.assign({ id, created_at: new Date().toISOString() }, payload);
+
+  // Normalize keys for consistency
+  booking.doctorId = booking.doctorId || booking.departmentId;
+  booking.patientName = booking.patientName || booking.name || booking.user;
+  booking.date = booking.date || booking.appointmentDate;
+  booking.time = booking.time || booking.appointmentTime;
+
   bookings.push(booking);
   saveBookings();
   res.status(201).json(booking);
@@ -195,6 +365,85 @@ app.delete('/api/bookings', (req, res) => {
   res.json({ success: true, deleted: 'all' });
 });
 
+// Simple booking endpoint that associates booking with tmp_login.json user
+app.post('/api/book', (req, res) => {
+  try {
+    const body = req.body || {};
+    const doctorId = body.doctorId || body.departmentId || null;
+    const date = body.date || body.appointmentDate || null;
+    const time = body.time || body.appointmentTime || null;
+
+    if (!doctorId || !date || !time) return res.status(400).json({ success: false, message: 'doctorId, date and time required' });
+
+    // Load doctors list to resolve names/specialty
+    let allDoctors = [];
+    try {
+      const raw = fs.readFileSync(doctorsPath, 'utf8') || '[]';
+      allDoctors = JSON.parse(raw);
+    } catch (e) { allDoctors = []; }
+
+    const doctor = allDoctors.find(d => String(d.id) === String(doctorId));
+    if (!doctor) return res.status(400).json({ success: false, message: 'Doctor not found' });
+
+    // load bookings from disk to ensure latest
+    let allBookings = [];
+    try {
+      const raw = fs.readFileSync(DATA_FILE, 'utf8');
+      allBookings = JSON.parse(raw || '[]');
+    } catch (e) { allBookings = []; }
+
+    // Prevent double booking
+    const alreadyBooked = allBookings.find(
+      b => String(b.doctorId) === String(doctorId) && String(b.date) === String(date) && String(b.time) === String(time)
+    );
+    if (alreadyBooked) return res.json({ success: false, message: 'Time already booked!' });
+
+    // read tmp login (best-effort)
+    let tmpUser = null;
+    try {
+      const raw = fs.readFileSync(path.join(__dirname, 'tmp_login.json'), 'utf8');
+      tmpUser = JSON.parse(raw || '{}');
+    } catch (e) { tmpUser = null; }
+    const userEmail = tmpUser && (tmpUser.user && tmpUser.user.email) ? tmpUser.user.email : (tmpUser && tmpUser.email) ? tmpUser.email : null;
+
+    const patientName = body.patientName || body.name || userEmail || null;
+    if (!patientName) return res.status(400).json({ success: false, message: 'Patient name required or user must be logged in' });
+
+    // Build booking record with normalized, display-friendly fields
+    const booking = Object.assign({
+      id: `b_${Date.now()}`,
+      user: userEmail || patientName,
+      patientName: patientName,
+      doctorId: doctor.id,
+      doctorName: doctor.name,
+      specialty: doctor.speciality || doctor.specialty || null,
+      date,
+      time,
+      status: 'confirmed',
+      created_at: new Date().toISOString()
+    }, req.body || {});
+
+    // Ensure core normalized keys are present
+    booking.patientName = booking.patientName || booking.name || booking.user;
+    booking.doctorId = booking.doctorId || booking.departmentId || doctorId;
+    booking.doctorName = booking.doctorName || (doctor && doctor.name) || booking.department || null;
+    booking.specialty = booking.specialty || (doctor && (doctor.speciality || doctor.specialty)) || null;
+    booking.date = booking.date || booking.appointmentDate || date;
+    booking.time = booking.time || booking.appointmentTime || time;
+
+    allBookings.push(booking);
+    fs.writeFileSync(DATA_FILE, JSON.stringify(allBookings, null, 2));
+
+    // also update in-memory bookings for current runtime
+    bookings.push(booking);
+
+    return res.json({ success: true, booking });
+  } catch (e) {
+    console.error('Failed /api/book', e);
+    return res.status(500).json({ success: false, message: 'server error' });
+  }
+});
+
 // Conversation export (returns last N messages from a stored conversation file) - simple placeholder
 app.get('/api/conversation/export', (req, res) => {
   const convFile = path.join(__dirname, 'conversation.json');
@@ -203,6 +452,140 @@ app.get('/api/conversation/export', (req, res) => {
     return res.json(JSON.parse(raw || '[]'));
   }
   return res.json([]);
+});
+
+// Doctor schedule: return doctor.available object
+app.get('/api/doctor/:id/schedule', (req, res) => {
+  try {
+    const raw = fs.readFileSync(doctorsPath, 'utf8') || '[]';
+    const all = JSON.parse(raw);
+    const doctor = all.find(d => d.id == req.params.id);
+    if (!doctor) return res.json([]);
+    return res.json(doctor.available || {});
+  } catch (e) {
+    console.error('Failed to read doctor schedule', e);
+    return res.status(500).json({});
+  }
+});
+
+// Single doctor details
+app.get('/api/doctor/:id', (req, res) => {
+  try {
+    const raw = fs.readFileSync(doctorsPath, 'utf8') || '[]';
+    const all = JSON.parse(raw);
+    const doctor = all.find(d => String(d.id) == String(req.params.id));
+    return res.json(doctor || {});
+  } catch (e) {
+    console.error('Failed to read doctor', e);
+    return res.status(500).json({});
+  }
+});
+
+// My bookings for logged-in (tmp_login.json) user
+app.get('/api/my-bookings', (req, res) => {
+  try {
+    const tmp = fs.readFileSync(path.join(__dirname, 'tmp_login.json'), 'utf8') || '{}';
+    const tmpObj = JSON.parse(tmp || '{}');
+    const userEmail = tmpObj && tmpObj.user && tmpObj.user.email ? tmpObj.user.email : (tmpObj && tmpObj.email) ? tmpObj.email : null;
+    const allBookings = JSON.parse(fs.readFileSync(path.join(__dirname, 'bookings.json'), 'utf8') || '[]');
+    const allDoctors = JSON.parse(fs.readFileSync(doctorsPath, 'utf8') || '[]');
+
+    if (!userEmail) return res.json([]);
+
+    const myBookings = allBookings
+      .filter(b => b.user === userEmail)
+      .map(b => {
+        const doctor = allDoctors.find(d => d.id == b.doctorId);
+        return {
+          doctor: doctor ? doctor.name : 'Unknown',
+          specialty: doctor ? (doctor.specialty || doctor.speciality) : '',
+          date: b.date,
+          time: b.time
+        };
+      });
+
+    return res.json(myBookings);
+  } catch (e) {
+    console.error('Failed /api/my-bookings', e);
+    return res.status(500).json([]);
+  }
+});
+
+// Delete specific appointment by index (uses array index in bookings.json)
+app.delete('/api/booking/:id', (req, res) => {
+  try {
+    const id = parseInt(req.params.id);
+    const file = path.join(__dirname, 'bookings.json');
+    const raw = fs.existsSync(file) ? fs.readFileSync(file, 'utf8') : '[]';
+    let arr = JSON.parse(raw || '[]');
+    if (isNaN(id) || id < 0 || id >= arr.length) return res.status(404).json({ success: false, error: 'Not found' });
+    arr = arr.filter((b, index) => index !== id);
+    fs.writeFileSync(file, JSON.stringify(arr, null, 2));
+    // also update in-memory bookings
+    bookings = arr.slice();
+    return res.json({ success: true });
+  } catch (e) {
+    console.error('Failed delete booking by index', e);
+    return res.status(500).json({ success: false });
+  }
+});
+
+// Delete all appointments of logged-in user (reads tmp_login.json)
+app.delete('/api/bookings/clear', (req, res) => {
+  try {
+    const tmpFile = path.join(__dirname, 'tmp_login.json');
+    const tmpRaw = fs.existsSync(tmpFile) ? fs.readFileSync(tmpFile, 'utf8') : '{}';
+    const tmp = JSON.parse(tmpRaw || '{}');
+    const userEmail = tmp && tmp.user && tmp.user.email ? tmp.user.email : (tmp && tmp.email) ? tmp.email : null;
+    if (!userEmail) return res.status(400).json({ success: false, error: 'No logged user' });
+    const file = path.join(__dirname, 'bookings.json');
+    const raw = fs.existsSync(file) ? fs.readFileSync(file, 'utf8') : '[]';
+    let arr = JSON.parse(raw || '[]');
+    arr = arr.filter(b => b.user !== userEmail);
+    fs.writeFileSync(file, JSON.stringify(arr, null, 2));
+    bookings = arr.slice();
+    return res.json({ success: true });
+  } catch (e) {
+    console.error('Failed clear bookings for user', e);
+    return res.status(500).json({ success: false });
+  }
+});
+
+// Get appointment full details by index
+app.get('/api/booking/:id', (req, res) => {
+  try {
+    const id = parseInt(req.params.id);
+    const file = path.join(__dirname, 'bookings.json');
+    const raw = fs.existsSync(file) ? fs.readFileSync(file, 'utf8') : '[]';
+    const arr = JSON.parse(raw || '[]');
+    const booking = arr[id];
+    if (!booking) return res.json({});
+    const docsRaw = fs.existsSync(doctorsPath) ? fs.readFileSync(doctorsPath, 'utf8') : '[]';
+    const docs = JSON.parse(docsRaw || '[]');
+    // support multiple booking structures: doctorId or departmentId or department name
+    const doctorId = booking.doctorId || booking.departmentId || null;
+    let doctor = null;
+    if (doctorId) {
+      doctor = docs.find(d => d.id == doctorId);
+    }
+    // if still not found, try to match by department string (e.g. 'Dr. Name — Specialty')
+    if (!doctor && booking.department) {
+      const dept = String(booking.department);
+      // try to extract id-like token at end or match by name
+      doctor = docs.find(d => dept.includes(d.name) || dept.includes(d.id) || (d.specialty && dept.includes(d.specialty)) || (d.speciality && dept.includes(d.speciality)));
+    }
+    return res.json({
+      ...booking,
+      doctorName: doctor ? doctor.name : null,
+      specialty: doctor ? (doctor.specialty || doctor.speciality) : null,
+      experience: doctor ? doctor.experience : null,
+      education: doctor ? doctor.education : null,
+      about: doctor ? doctor.about : null
+    });
+  } catch (e) {
+    console.error('Failed get booking details', e);
+    return res.status(500).json({});
+  }
 });
 
 // Simple rule-based NOOR endpoint. Optionally you can wire an OpenAI key via OPENAI_API_KEY env var and extend.
