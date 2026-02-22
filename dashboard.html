@@ -1,0 +1,170 @@
+<!DOCTYPE html>
+<html>
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width,initial-scale=1">
+  <title>Patient Dashboard</title>
+  <style>
+    body{font-family:Arial;background:#f4f7fb;padding:24px}
+    .card{background:white;padding:18px;border-radius:12px;margin-bottom:12px;box-shadow:0 6px 20px rgba(0,0,0,.08);}
+    .header{display:flex;justify-content:space-between;align-items:center;margin-bottom:20px}
+    .avatar{width:48px;height:48px;border-radius:50%;background:#2563eb;color:white;display:flex;align-items:center;justify-content:center;font-weight:bold}
+    .danger{background:#e74c3c;color:white;border:none;padding:8px 14px;border-radius:8px;cursor:pointer}
+    .modal{display:none;position:fixed;top:0;left:0;width:100%;height:100%;background:rgba(0,0,0,.5);}
+    .modal-content{background:white;padding:25px;width:420px;margin:6% auto;border-radius:12px;}
+    .close{float:right;font-size:22px;cursor:pointer}
+    .controls{display:flex;gap:12px;align-items:center}
+    .small-muted{color:#666;font-size:0.95rem}
+  </style>
+</head>
+<body>
+
+<div class="header">
+  <div style="display:flex;align-items:center;gap:12px">
+    <h2>My Appointments</h2>
+    <button onclick="deleteAllAppointments()" class="danger">Delete All Appointments</button>
+  </div>
+  <div class="controls">
+    <div id="userName">User</div>
+    <div class="avatar" id="userAvatar">U</div>
+  </div>
+</div>
+
+<div id="appointments"></div>
+
+<!-- Details Modal -->
+<div id="detailsModal" class="modal">
+  <div class="modal-content">
+    <span onclick="closeModal()" class="close">&times;</span>
+    <div id="modalBody"></div>
+  </div>
+</div>
+
+<script>
+async function loadBookings(){
+    const resp = await fetch('/api/bookings');
+    const data = await resp.json();
+
+    const container = document.getElementById('appointments');
+    container.innerHTML='';
+
+    const userEmail = localStorage.getItem('userEmail');
+    if(!userEmail){
+        // fallback: show /api/my-bookings (read-only)
+        try{
+            const r = await fetch('/api/my-bookings');
+            const my = await r.json();
+            if(!my || my.length===0){ container.innerHTML='<p>No bookings yet.</p>'; return; }
+            my.forEach(b=>{
+                const div=document.createElement('div');
+                div.className='card';
+                div.innerHTML=`
+                    <h3>${b.doctor}</h3>
+                    <p class="small-muted">${b.specialty}</p>
+                    <p>📅 ${b.date}</p>
+                    <p>⏰ ${b.time}</p>
+                `;
+                container.appendChild(div);
+            });
+            return;
+        }catch(e){ console.error(e); container.innerHTML='<p>No bookings yet.</p>'; return; }
+    }
+
+    // we have the user's email in localStorage, render bookings with indices
+    const myBookings = data.map((b, idx)=> ({...b, __index: idx})).filter(b => b.user === userEmail);
+    if(!myBookings || myBookings.length===0){ container.innerHTML='<p>No bookings yet.</p>'; return; }
+
+    // for each booking, fetch doctor info to display nice name (parallel)
+    await Promise.all(myBookings.map(async (b)=>{
+        const div=document.createElement('div');
+        div.className='card';
+        let doctorName = b.doctor || '';
+        let specialty = '';
+        try{
+            if(b.doctorId){
+                const dr = await fetch(`/api/doctor/${encodeURIComponent(b.doctorId)}`);
+                if(dr.ok){ const jd = await dr.json(); doctorName = jd.name || doctorName; specialty = jd.specialty || jd.speciality || '' }
+            }
+        }catch(e){ /* ignore */ }
+
+        div.innerHTML = `
+            <h3>${doctorName}</h3>
+            <p class="small-muted">${specialty}</p>
+            <p>📅 ${b.date || b.appointmentDate || ''}</p>
+            <p>⏰ ${b.time || b.appointmentTime || ''}</p>
+
+            <div style="margin-top:10px;display:flex;gap:8px">
+              <button onclick="viewDetails(${b.__index})">Details</button>
+              <button onclick="deleteAppointment(${b.__index})" class="danger">Remove</button>
+            </div>
+        `;
+        container.appendChild(div);
+    }));
+}
+
+async function deleteAppointment(id){
+    if(!confirm('Remove this appointment?')) return;
+    try{
+        await fetch(`/api/booking/${id}`,{ method: 'DELETE' });
+        await loadBookings();
+    }catch(e){ console.error(e); alert('Failed to remove appointment'); }
+}
+
+async function deleteAllAppointments(){
+    if(!confirm('Delete ALL your appointments?')) return;
+    try{
+        await fetch('/api/bookings/clear',{ method: 'DELETE' });
+        await loadBookings();
+    }catch(e){ console.error(e); alert('Failed to clear appointments'); }
+}
+
+async function viewDetails(id){
+    try{
+        const r = await fetch(`/api/booking/${id}`);
+        const d = await r.json();
+        // If server didn't attach doctor info, try to fetch doctor by id stored on booking
+        if ((!d.doctorName || d.doctorName === null) && (d.doctorId || d.departmentId)) {
+            try {
+                const dr = await fetch(`/api/doctor/${encodeURIComponent(d.doctorId || d.departmentId)}`);
+                if (dr.ok) {
+                    const jd = await dr.json();
+                    d.doctorName = jd.name || d.doctorName;
+                    d.specialty = d.specialty || jd.specialty || jd.speciality;
+                    d.experience = d.experience || jd.experience;
+                    d.education = d.education || jd.education;
+                    d.about = d.about || jd.about;
+                }
+            } catch (e) { /* ignore */ }
+        }
+        document.getElementById('modalBody').innerHTML = `
+            <h2>${d.doctorName || d.doctor || 'Doctor'}</h2>
+            <h4 class="small-muted">${d.specialty || ''}</h4>
+
+            <p><b>Date:</b> ${d.date || d.appointmentDate || ''}</p>
+            <p><b>Time:</b> ${d.time || d.appointmentTime || ''}</p>
+
+            <hr>
+
+            <h3>Doctor Information</h3>
+            <p><b>Experience:</b> ${d.experience || '—'}</p>
+            <p><b>Education:</b> ${d.education || '—'}</p>
+            <p>${d.about || ''}</p>
+        `;
+        document.getElementById('detailsModal').style.display = 'block';
+    }catch(e){ console.error(e); alert('Could not load details'); }
+}
+
+function closeModal(){ document.getElementById('detailsModal').style.display = 'none'; }
+
+window.addEventListener('load', ()=>{
+    const saved = localStorage.getItem('userEmail');
+    if (saved) {
+        document.getElementById('userName').textContent = saved;
+        document.getElementById('userAvatar').textContent = saved.charAt(0).toUpperCase();
+    }
+    loadBookings();
+});
+</script>
+
+</body>
+</html>
